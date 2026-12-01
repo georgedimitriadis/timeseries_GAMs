@@ -1,15 +1,21 @@
 #!/usr/bin/env bash
 # Experiment 6: GAM (ec), autoregressive, no teacher forcing, on all dysts systems
-# (train_multivariate__pts_per_period_100__periods_12.json.gz, 133 systems), in parallel on CPU.
-# One run of src/run_gams_on_dysts.py per system.
+# (train_multivariate__pts_per_period_100__periods_12.json.gz, 133 systems), in parallel on GPU.
+# One run of src/run_gams_on_dysts.py per system. GPU version of run_gams_dysts_all_systems.sh.
 #
 # Usage:
-#   ./run_gams_dysts_all_systems.sh [gam_config.yaml] [extra args for run_gams_on_dysts.py]
-#   e.g. ./run_gams_dysts_all_systems.sh src/configs/gams/gams_autoreg_dysts.yaml --predict_increment
-#        ./run_gams_dysts_all_systems.sh --max_epochs 500     (no config given: default config)
+#   ./run_gams_dysts_all_systems_gpu.sh [gam_config.yaml] [extra args for run_gams_on_dysts.py]
+#   e.g. ./run_gams_dysts_all_systems_gpu.sh src/configs/gams/gams_autoreg_dysts.yaml --predict_increment
+#        ./run_gams_dysts_all_systems_gpu.sh --max_epochs 500     (no config given: default config)
 #
 # Environment variables (optional):
-#   TOTAL_CPUS=40      CPUs considered (FIRST_CPU .. FIRST_CPU+TOTAL_CPUS-1)
+#   GPUS="0 1"         GPU ids to use (as nvidia-smi numbers them)
+#   JOBS_PER_GPU=4     runs at the same time on each GPU -> workers = (number of GPUs) * JOBS_PER_GPU
+#                      (limited to the number of free CPU groups, see below)
+#   GPU_MEM_FRACTION=  optional cap on the GPU memory of one run (e.g. 0.2); empty = no cap,
+#                      memory allocated as needed (XLA_PYTHON_CLIENT_PREALLOCATE=false)
+#   TOTAL_CPUS=40      CPUs considered (FIRST_CPU .. FIRST_CPU+TOTAL_CPUS-1); each run also
+#                      needs a CPU (Python loop, data, val/test scoring)
 #   CORES_PER_JOB=1    cores per run
 #   FIRST_CPU=0        first CPU id considered
 #   BUSY_PCT=30        a CPU whose use by other processes is above this (%) is skipped
@@ -19,7 +25,8 @@
 #   MAX_WAIT=3600      a worker whose CPUs stay busy this long stops (its jobs go to others);
 #                      systems never started are listed in job_logs/not_run.txt
 #                      (rerun them with SYSTEMS="$(cat <ROOT_DIR>/job_logs/not_run.txt)")
-#   SYSTEMS="Lorenz Rossler"   subset of systems (default: all systems in the train file)
+#   SYSTEMS="Lorenz Rossler"   subset of systems (default: SYSTEMS_DEFAULT below, if set,
+#                      otherwise all systems in the train file)
 #   ROOT_DIR=dysts_data/results/gams
 #   SEED=0
 #   DRY_RUN=1          only print the CPU measurement, the commands and the worker/core assignment
@@ -30,6 +37,9 @@
 # worker measures its own CPUs again before taking each job (between jobs, so its own run is
 # not counted) and waits while they are busy; after MAX_WAIT seconds it stops and the other
 # workers take the remaining jobs.
+# GPU assignment: worker w runs on GPU GPUS[w mod n_gpus] (CUDA_VISIBLE_DEVICES=<that id>, so
+# JAX sees one GPU), with JAX preallocation off so several runs share a GPU. Check the GPU
+# memory with nvidia-smi during the first jobs and lower JOBS_PER_GPU if needed.
 # Note: taskset only keeps OUR runs on their CPUs. Other processes that are not pinned can still
 # be moved onto these CPUs by the kernel; the measurement only avoids CPUs busy at that time.
 #
@@ -54,6 +64,9 @@ fi
 EXTRA_ARGS=("$@")
 [ -f "${GAM_CONFIG}" ] || { echo "GAM config not found: ${GAM_CONFIG}"; exit 1; }
 
+GPUS="${GPUS:-0 1}"
+JOBS_PER_GPU="${JOBS_PER_GPU:-4}"
+GPU_MEM_FRACTION="${GPU_MEM_FRACTION:-}"
 TOTAL_CPUS="${TOTAL_CPUS:-40}"
 CORES_PER_JOB="${CORES_PER_JOB:-1}"
 FIRST_CPU="${FIRST_CPU:-0}"
@@ -73,13 +86,20 @@ JOB_LOG_DIR="${ROOT_DIR}/job_logs"
 SCRIPT="${THIS_REPO}/src/run_gams_on_dysts.py"
 MERGED="${ROOT_DIR}/results_${DATANAME}_GAMAutoReg.json"
 
-SYSTEMS="IkedaDelay MacArthur MackeyGlass PiecewiseCircuit ScrollDelay SprottB SprottC SprottD SprottDelay SprottE SprottF SwingingAtwood VossDelay"
+# default subset (empty = all systems); SYSTEMS="..." on the command line overrides it
+SYSTEMS_DEFAULT="IkedaDelay MacArthur MackeyGlass PiecewiseCircuit ScrollDelay SprottB SprottC SprottD SprottDelay SprottE SprottF SwingingAtwood VossDelay"
+SYSTEMS="${SYSTEMS:-${SYSTEMS_DEFAULT}}"
 
 export PYTHONPATH="${THIS_REPO}:${THIS_REPO}/src:${THIS_REPO}/ptsbenchmark:${PYTHONPATH:-}"
 export KERAS_BACKEND=jax
-export JAX_PLATFORMS=cpu          # CPU only
-export CUDA_VISIBLE_DEVICES=""
-# limit thread pools to the cores of one worker
+unset JAX_PLATFORMS                # JAX picks the GPU (set per job through CUDA_VISIBLE_DEVICES)
+export XLA_PYTHON_CLIENT_PREALLOCATE=false     # allocate GPU memory as needed: several runs per GPU
+if [ -n "${GPU_MEM_FRACTION}" ]; then
+    export XLA_PYTHON_CLIENT_MEM_FRACTION="${GPU_MEM_FRACTION}"
+fi
+read -r -a GPU_IDS <<< "${GPUS}"
+[ "${#GPU_IDS[@]}" -eq 0 ] && { echo "GPUS is empty"; exit 1; }
+# limit CPU thread pools to the cores of one worker
 export OMP_NUM_THREADS="${CORES_PER_JOB}"
 export MKL_NUM_THREADS="${CORES_PER_JOB}"
 export OPENBLAS_NUM_THREADS="${CORES_PER_JOB}"
@@ -131,6 +151,8 @@ echo "free CPUs: ${#FREE_CPUS[@]}"
 
 N_WORKERS=$(( ${#FREE_CPUS[@]} / CORES_PER_JOB ))
 [ "${N_WORKERS}" -eq 0 ] && { echo "No free CPUs (need ${CORES_PER_JOB} per job)"; exit 1; }
+N_GPU_SLOTS=$(( ${#GPU_IDS[@]} * JOBS_PER_GPU ))
+if [ "${N_WORKERS}" -gt "${N_GPU_SLOTS}" ]; then N_WORKERS="${N_GPU_SLOTS}"; fi
 WORKER_CPUS=()               # WORKER_CPUS[w] = "c1,c2,..." (CORES_PER_JOB CPUs)
 for (( w = 0; w < N_WORKERS; w++ )); do
     group=("${FREE_CPUS[@]:$(( w * CORES_PER_JOB )):${CORES_PER_JOB}}")
@@ -190,6 +212,7 @@ wait_until_free() {  # worker w: wait while its CPUs are busy; exit 1 after MAX_
 worker() {    # worker w: pinned to its own CPUs, takes systems until the queue is empty
     local w=$1
     local cpus="${WORKER_CPUS[$w]}"
+    local gpu="${GPU_IDS[$(( w % ${#GPU_IDS[@]} ))]}"
     local i system log cmd
     while true; do
         if [ "${DRY_RUN}" != "1" ]; then
@@ -201,12 +224,12 @@ worker() {    # worker w: pinned to its own CPUs, takes systems until the queue 
         log="${JOB_LOG_DIR}/${system}.log"
         cmd=$(job_cmd "${system}")
         if [ "${DRY_RUN}" == "1" ]; then
-            echo "[worker ${w} | cpus ${cpus}] job ${i} ${system}: ${cmd}"
+            echo "[worker ${w} | gpu ${gpu} | cpus ${cpus}] job ${i} ${system}: ${cmd}"
             continue
         fi
-        echo "[$(date '+%F %T')] worker ${w} (cpus ${cpus}) START ${system}"
+        echo "[$(date '+%F %T')] worker ${w} (gpu ${gpu}, cpus ${cpus}) START ${system}"
         echo "${system}" >> "${JOB_LOG_DIR}/started.txt"
-        taskset -c "${cpus}" ${cmd} > "${log}" 2>&1
+        CUDA_VISIBLE_DEVICES="${gpu}" taskset -c "${cpus}" ${cmd} > "${log}" 2>&1
         local rc=$?
         if [ "${rc}" -eq 0 ]; then
             echo "[$(date '+%F %T')] worker ${w} DONE  ${system}"
@@ -217,8 +240,10 @@ worker() {    # worker w: pinned to its own CPUs, takes systems until the queue 
     done
 }
 
-echo "${#JOBS[@]} systems, ${N_WORKERS} workers x ${CORES_PER_JOB} cores"
-for (( w = 0; w < N_WORKERS; w++ )); do echo "  worker ${w}: cpus ${WORKER_CPUS[$w]}"; done
+echo "${#JOBS[@]} systems, ${N_WORKERS} workers (GPUs ${GPU_IDS[*]}, up to ${JOBS_PER_GPU} per GPU) x ${CORES_PER_JOB} CPU cores"
+for (( w = 0; w < N_WORKERS; w++ )); do
+    echo "  worker ${w}: gpu ${GPU_IDS[$(( w % ${#GPU_IDS[@]} ))]}, cpus ${WORKER_CPUS[$w]}"
+done
 echo "GAM config: ${GAM_CONFIG}  extra args: ${EXTRA_ARGS[*]:-none}"
 rm -f "${JOB_LOG_DIR}/failed.txt" "${JOB_LOG_DIR}/started.txt"
 echo 0 > "${QUEUE}"

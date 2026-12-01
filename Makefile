@@ -36,10 +36,10 @@ run_nbeats_on_dysts_data_for_paper_all_systems:
 	CUDA_VISIBLE_DEVICES=0 python run_nbeats_on_dysts_data_for_paper.py --systems all --compare
 
 run_nbeats_on_dysts_data_for_paper_all_systems_multiple_times:
-	CUDA_VISIBLE_DEVICES=0 ./run_nbeats_on_dysts_data_for_paper_repeat.sh 10 --systems all
+	CUDA_VISIBLE_DEVICES=0 ./run_nbeats_on_dysts_data_for_paper_repeat.sh 9 --systems all
 
 run_gams_on_dysts_data_all_systems:
-	CUDA_VISIBLE_DEVICES=0 TOTAL_CPUS=8 FIRST_CPU=10 ./run_gams_on_dysts_all_systems.sh
+	GPUS="0 1" JOBS_PER_GPU=6 FIRST_CPU=10 SYSTEMS="SprottB SprottC SprottD SprottE SprottF SwingingAtwood SprottDelay VossDelay MacArthur MackeyGlass PiecewiseCircuit ScrollDelay " ./run_gams_on_dysts_all_systems.sh
 
 run_horizon_on_gams_results_all_systems:
 	CUDA_VISIBLE_DEVICES=0 ./run_dysts_gams_horizon_on_all_systems.sh
@@ -47,4 +47,12 @@ run_horizon_on_gams_results_all_systems:
 show_nbeats_results_ours_vs_paper:
 	CUDA_VISIBLE_DEVICES=0 python ./src/analysis/chaos_results/nbeats_results_ours_vs_paper.py
 
+generate_gams_smape_vs_lyapunov_vpt:
+	PYTHONPATH=.:src:ptsbenchmark python src/analysis/chaos_results/gam_smape_vs_lyapunov.py
 
+recalculate_gams_smape_vs_lyapunov_vpt:
+	PYTHONPATH=.:src:ptsbenchmark python src/analysis/chaos_results/gam_smape_vs_lyapunov.py --aggregate_only   # re-plot only
+
+compare_one_shot_fig3_to_gams:
+	python src/analysis/chaos_results/compute_one_shot_paper_fig3_from_forecasts.py
+	python src/analysis/chaos_results/vpt_comparisons.py
