@@ -1,0 +1,47 @@
+# Autoregressive N-BEATS (src/our_models/nbeats_autoreg) settings for src/run_nbeats_on_dysts_autoreg_ntf.py
+# (one dysts system). Experiment 5: N-BEATS trained on its own free-running rollout (no teacher forcing).
+# data / training / evaluation as gams_autoreg_dysts.yaml, so the results compare with experiment 6.
+
+data:                          # -> gam_autoreg.for_dysts.dysts_data.load_dysts_system (shared with the GAM)
+  history_length: 100          # L: values before each forecast start (>= input_chunk_length)
+  train_horizon: 200           # rollout length of the training windows (free-running)
+  val_starts: [100, 150, 200, 250, 300, 350, 400, 450, 500, 550, 600, 650, 700, 750, 800, 850, 900, 950, 1000]
+  val_horizon: 200
+  train_file: test             # fit on test values[:1000], test on test values[1000:1200] (as the dysts paper)
+  val_file: train              # val windows from the train-file trajectory
+
+model:                         # -> nbeats_autoreg.for_dysts.dysts_nbeats_model.DystsNBEATSConfig
+  input_chunk_length: null     # null = per system from --hyperparameter_file (as experiment 4);
+                               # a number here overrides it for all systems
+  output_chunk_length: 1       # one-step model, rolled out (the hyperparameter file has 1 for all systems)
+  num_stacks: 30               # darts NBEATSModel defaults (generic architecture)
+  num_blocks: 1
+  num_layers: 4
+  layer_widths: 256
+  expansion_coefficient_dim: 5
+  init: torch                  # torch: U(+-1/sqrt(fan_in)) as darts (PyTorch nn.Linear); keras: glorot / zeros
+  feedback_clip: 3.0           # clip each fed-back prediction to [-3, 3] (z space); null = off
+
+training:                      # -> gam_autoreg.for_dysts.dysts_training_loop.DystsTrainConfig (shared)
+  max_epochs: 200              # darts default
+  batch_size: 32               # darts default
+  batches_per_epoch: null
+  accumulate_grad_batches: 1
+  learning_rate: 0.001         # darts default (Adam 1e-3); initial value with lr_schedule: cosine
+  lr_schedule: cosine
+  lr_min: 0.00001
+  weight_decay: 0.0            # darts uses Adam without weight decay
+  ema_momentum: 0.99
+  global_clipnorm: 20.0
+  patience: null
+  max_epoch_retries: 5
+  rollback_keep_epochs: 10
+  rollback_grad_norm: 10000000
+  rollback_frac_clipped: 0.1
+  select_smoothing: 11
+  select_stat: max
+  select_last_epochs: -1
+  fit_ridge: false             # N-BEATS has no ridge stage
+
+evaluation:
+  threshold: 50.0              # valid-horizon sMAPE threshold (0-100 scale), as the N-BEATS script
