@@ -1,5 +1,5 @@
 
-from analysis.chaos_results.data_loading_funcs import load_paper_nbeats_smape, load_our_nbeats_smape, load_gams_smape
+from analysis.chaos_results.data_loading_funcs import load_paper_nbeats_smape, load_our_nbeats_smape, load_gams_smape, load_nbeats_autoreg_ntf_smape
 import plotly.graph_objects as go
 import numpy as np
 
@@ -10,16 +10,21 @@ def main():
 
     gams_smapes, gams_horizons = load_gams_smape()
 
+    nbeats_autoreg_smapes, nbeats_autoreg_horizons = load_nbeats_autoreg_ntf_smape()
+
     nbeats_mean_smapes_list = np.zeros((len(our_smape_results)))
     nbeats_std_smapes_list = np.zeros((len(our_smape_results)))
     nbeats_paper_list = np.zeros((len(our_smape_results)))
     gams_smapes_list = np.zeros((len(our_smape_results)))
+    nbeats_autoreg_smapes_list = np.zeros((len(our_smape_results)))
+
     labels = []
     for i, system in enumerate(our_smape_results.keys()):
         gams_smapes_list[i] = gams_smapes[system] if system in gams_smapes.keys() else np.nan
         nbeats_paper_list[i] = paper_smape_results[system][0]
         nbeats_mean_smapes_list[i] = np.nanmean(our_smape_results[system])
         nbeats_std_smapes_list[i] = np.nanstd(our_smape_results[system])
+        nbeats_autoreg_smapes_list[i] = np.nanmean(nbeats_autoreg_smapes[system]) if system in nbeats_autoreg_smapes.keys() else np.nan
         labels.append(system)
 
     order = np.argsort(nbeats_paper_list)
@@ -28,6 +33,7 @@ def main():
     nbeats_mean_smapes_list = nbeats_mean_smapes_list[order]
     nbeats_std_smapes_list = nbeats_std_smapes_list[order]
     gams_smapes_list = gams_smapes_list[order]
+    nbeats_autoreg_smapes_list = nbeats_autoreg_smapes_list[order]
     labels = [labels[i] for i in order]
 
     fig = go.Figure(
@@ -56,7 +62,17 @@ def main():
             y=gams_smapes_list,
             mode="markers",
             name="Gams",
-            marker=dict(symbol="diamond", color="green", size=11),
+            marker=dict(symbol="diamond", color="blue", size=11),
+        )
+    )
+
+    fig.add_trace(
+        go.Scatter(
+            x=labels,
+            y=nbeats_autoreg_smapes_list,
+            mode="markers",
+            name="Nbeats Autoreg",
+            marker=dict(symbol="square", color="green", size=9),
         )
     )
 

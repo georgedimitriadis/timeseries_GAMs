@@ -25,7 +25,7 @@
 
 THIS_REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROBTS_REPO="${THIS_REPO}/ptsbenchmark"
-GAM_CONFIG="${1:-${THIS_REPO}/src/configs/gams/gams_autoreg.yaml}"
+GAM_CONFIG="${1:-${THIS_REPO}/src/configs/gams/gams_autoreg_probts.yaml}"
 
 TOTAL_CPUS="${TOTAL_CPUS:-45}"
 CORES_PER_JOB="${CORES_PER_JOB:-1}"
@@ -78,6 +78,7 @@ JOBS=(
     "ltsf illness_ltsf 96 60"       "ltsf illness_ltsf 96 48"       "ltsf illness_ltsf 96 36"
     "ltsf illness_ltsf 96 24"
 )
+
 
 job_cmd() {   # prints the python command for one job
     local kind=$1 name=$2 ctx=$3 pred=$4

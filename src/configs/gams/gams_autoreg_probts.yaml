@@ -4,9 +4,9 @@
 # passed with --probts_config.
 
 model:                         # -> basis_gam_model.GAMConfig
-  lags: null          # inputs: values at t-1, t-3, t-9, t-27 (3 to 10 lags)
+  lags: [1, 10, 40]          # inputs: values at t-1, t-3, t-9, t-27 (3 to 10 lags) Max lag smaller than 45 since history length of wiki is 44
                                # null = whole context: [1, 2, ..., context_length]
-  arity: 1                     # 2 = pairwise interactions
+  arity: 2                     # 2 = pairwise interactions
   use_linear: true
   use_cubic: true
   use_raw_linear: true

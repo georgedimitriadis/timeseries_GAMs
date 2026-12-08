@@ -83,3 +83,29 @@ def load_gams_smape():
             horizon_cum_lyap[system] = None
 
     return smape_all_systems, horizon_cum_lyap
+
+
+def load_nbeats_autoreg_ntf_smape():
+    dysts_with_nbeats_autoreg_result_folder = 'src/exps/2026_12_dysts_nbeats_autoregrs_ntf'
+
+    smape_all_systems = {}
+    horizon_cum_lyap = {}
+
+    for path, _, _ in os.walk(dysts_with_nbeats_autoreg_result_folder):
+        if path == dysts_with_nbeats_autoreg_result_folder or 'job_logs' in path:
+            continue
+
+        with open(os.path.join(path, 'result.json'), 'r') as drf:
+            system_results = json.load(drf)
+
+        system = list(system_results.keys())[0]
+        try:
+            smape_all_systems[system] = system_results[system]['NBEATSAutoReg']['smape']
+        except KeyError:
+            smape_all_systems[system] = None
+        try:
+            horizon_cum_lyap[system] = system_results[system]['NBEATSAutoReg']['valid_horizon_cum_lyap']
+        except KeyError:
+            horizon_cum_lyap[system] = None
+
+    return smape_all_systems, horizon_cum_lyap
