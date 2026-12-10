@@ -51,9 +51,11 @@ import yaml
 from our_models.gam_autoreg.for_probts.probts_data import load_probts_data
 from our_models.gam_autoreg.for_probts.probts_evaluation import evaluate_probts
 from our_models.gam_autoreg.for_probts.probts_gam_model import GAMAutoReg, GAMConfig
+from our_models.gam_autoreg.for_probts.probts_gam_model_cross import GAMAutoRegCross
 from our_models.gam_autoreg.for_probts.probts_training_loop import TrainConfig, train_gam
 
 MODEL_NAME = "GAMAutoReg"   # no underscore: extract_results.py splits folder names on "_"
+MODEL_NAME_CROSS = "GAMAutoRegCross"   # gam yaml model.cross_channel: true
 REPO_DIR = Path(__file__).resolve().parent.parent
 
 
@@ -94,6 +96,7 @@ def build_configs(args):
     seed = args.seed if args.seed is not None else pcfg.get("seed_everything", 0)
 
     model_kw = dict(gcfg.get("model", {}))
+    cross_channel = bool(model_kw.pop("cross_channel", False))   # not a GAMConfig field
     if args.lags is not None:
         model_kw["lags"] = args.lags
     gam_cfg = GAMConfig(**model_kw, seed=seed)
@@ -112,12 +115,12 @@ def build_configs(args):
         eval_batch_size=data.get("test_batch_size", 32),
         quantiles_num=pcfg.get("model", {}).get("quantiles_num", 20),
         seed=seed, **train_kw)
-    return data_args, gam_cfg, train_cfg, seed
+    return data_args, gam_cfg, train_cfg, seed, cross_channel
 
 
-def result_tag(dataset, context_length, prediction_length, seed):
+def result_tag(dataset, context_length, prediction_length, seed, model_name=MODEL_NAME):
     """Folder name in the ProbTS format: <dataset>_<model>_CTX<c>_PRED<p>_seed<s>."""
-    return "_".join([dataset, MODEL_NAME, f"CTX{context_length}", f"PRED{prediction_length}",
+    return "_".join([dataset, model_name, f"CTX{context_length}", f"PRED{prediction_length}",
                      f"seed{seed}"])
 
 
@@ -132,7 +135,8 @@ def check_lags(lags, meta):
 def main():
     warnings.filterwarnings("ignore", category=FutureWarning)
     args = parse_args()
-    data_args, gam_cfg, train_cfg, seed = build_configs(args)
+    data_args, gam_cfg, train_cfg, seed, cross_channel = build_configs(args)
+    model_name = MODEL_NAME_CROSS if cross_channel else MODEL_NAME
     np.random.seed(seed)
     torch.manual_seed(seed)
 
@@ -142,7 +146,7 @@ def main():
     meta = data.meta
     gam_cfg.resolve_lags(meta.context_length)      # lags: null -> 1..context_length
     check_lags(gam_cfg.lags, meta)
-    tag = result_tag(meta.dataset, meta.context_length, meta.prediction_length, seed)
+    tag = result_tag(meta.dataset, meta.context_length, meta.prediction_length, seed, model_name)
     save_dir = Path(args.root_dir) / tag
     save_dir.mkdir(parents=True, exist_ok=True)
     print(f"[{tag}] C={meta.target_dim} history={meta.history_length} H={meta.prediction_length} "
@@ -150,7 +154,12 @@ def main():
           f"test_windows={len(data.test)} load_time={time.time() - t0:.1f}s", flush=True)
 
     # 2. model
-    model = GAMAutoReg(gam_cfg, n_channels=meta.target_dim)
+    if cross_channel:          # one GAM per channel, inputs = all channels at the lags
+        model = GAMAutoRegCross(gam_cfg, n_channels=meta.target_dim)
+        print(f"[{tag}] cross-channel: {meta.target_dim} GAMs x {model.n_features} features "
+              f"({model.n_inputs} inputs each)", flush=True)
+    else:                      # one GAM shared by all channels, inputs = own lags
+        model = GAMAutoReg(gam_cfg, n_channels=meta.target_dim)
 
     # 3. training (+ ridge)
     evaluate = partial(evaluate_probts, probts_scaler=data.scaler, freq=meta.freq,
@@ -177,7 +186,7 @@ def main():
     except Exception as e:                         # informative only
         active = {"error": repr(e)}
     summary = {
-        "tag": tag, "model": MODEL_NAME, "meta": asdict(meta), "data_args": data_args,
+        "tag": tag, "model": model_name, "cross_channel": cross_channel, "meta": asdict(meta), "data_args": data_args,
         "gam_config": asdict(gam_cfg), "train_config": asdict(train_cfg),
         "n_features": model.n_features,
         "n_trainable_params": int(sum(np.prod(np.shape(v)) for v in model.tv)),

@@ -29,6 +29,13 @@ run_all_pts_datasets_dlinear_autoreg:
 run_all_pts_datasets_gams_autoreg:
 	 FIRST_CPU=18 TOTAL_CPUS=24 ./run_gams_on_probts_all_datasets.sh
 
+run_all_pts_datasets_gams_autoreg_cross:
+	 DATASETS="etth1 etth2 ettm1 ettm2 exchange_ltsf exchange" \
+	 FIRST_CPU=0 TOTAL_CPUS=35 GPUS="0 1" JOBS_PER_GPU=6
+	  \
+	 LOG_DIR=$(CURDIR)/src/exps/2026_10_probTS_all_data_gams_autoregres_cross_ar2_3lags \
+	 ./run_gams_on_probts_all_datasets.sh src/configs/gams/gams_autoreg_probts_cross.yaml
+
 run_nbeats_on_dysts_data_for_paper_lorenz:
 	CUDA_VISIBLE_DEVICES=0 python run_nbeats_on_dysts_data_for_paper.py --systems Lorenz --compare
 
@@ -61,4 +68,5 @@ compare_one_shot_fig3_to_gams:
 	python src/analysis/chaos_results/vpt_comparisons.py
 
 compare_all_probTS_results:
-	python src/analysis/ptsbenchmark_results/compare_probts_results.py
+	python src/analysis/ptsbenchmark_results/compare_probts_results.py --gam_head dense --out_dir src/analysis/ptsbenchmark_results/figures_dense
+	python src/analysis/ptsbenchmark_results/compare_probts_results.py --gam_head best_val --out_dir src/analysis/ptsbenchmark_results/figures_best_val

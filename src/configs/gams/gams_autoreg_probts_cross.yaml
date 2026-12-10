@@ -1,0 +1,26 @@
+# Cross-channel GAM (src/our_models/gam_autoreg/for_probts/probts_gam_model_cross.py) for
+# src/run_gams_on_probts.py: one GAM per channel, each with the lagged values of ALL channels
+# as inputs, so arity 2 includes cross-channel products (as the dysts GAM).
+# Same settings as gams_autoreg_probts.yaml apart from cross_channel. For the small datasets
+# (ETTh1/2, ETTm1/2, illness: 7 channels; exchange: 8): inputs per GAM = channels x lags.
+# Data / trainer settings come from the ProbTS yaml passed with --probts_config.
+
+model:                         # -> basis_gam_model.GAMConfig (+ cross_channel)
+  cross_channel: true          # true: GAMAutoRegCross; false/absent: GAMAutoReg (channel-independent)
+  lags: [1, 10, 30]            # per channel; inputs per GAM = n_channels * 3
+  arity: 2                     # 2 = pairwise interactions, incl. across channels
+  use_linear: true
+  use_cubic: true
+  use_raw_linear: true
+  mixing_layer_on: false
+  final_linear_layer_regularizer: null
+  ridge_alphas: [0.01, 0.1, 1.0, 10.0, 100.0, 1000.0]   # RidgeCV default grid
+  ridge_max_rows: 200000       # cap on rows (window x step) per split for the ridge fit
+  ridge_batch: 4096            # windows per rollout chunk when collecting ridge features
+  feedback_clip: 2.0           # clip each fed-back prediction to [-2, 2] (z space); null = off
+
+training:                      # -> for_probts.probts_training_loop.TrainConfig (other fields from the ProbTS yaml)
+  learning_rate: 0.01
+  weight_decay: 0.004
+  ema_momentum: 0.99
+  fit_ridge: true

@@ -77,7 +77,7 @@ class TrainResult:
     history: list = field(default_factory=list)
     val_dense: Optional[dict] = None      # val metrics, Dense(1) head
     val_ridge: Optional[dict] = None      # val metrics, ridge head
-    ridge: Optional[dict] = None
+    ridge: Optional[object] = None        # dict (GAMAutoReg) or list of dicts, one per channel (GAMAutoRegCross)
     train_time_s: float = 0.0
 
 
@@ -131,6 +131,16 @@ def prepare_batch(model: GAMAutoReg, past, future, obs):
             jnp.asarray(lo), jnp.asarray(hi))
 
 
+def ridge_alphas(ridge):
+    """Chosen RidgeCV alpha(s): one dict (GAMAutoReg) -> float; list of dicts, one per
+    channel (GAMAutoRegCross) -> list; None -> None."""
+    if ridge is None:
+        return None
+    if isinstance(ridge, dict):
+        return ridge["alpha"]
+    return [r["alpha"] for r in ridge]
+
+
 # ----------------------------------------------------------------------
 # Training loop
 # ----------------------------------------------------------------------
@@ -161,7 +171,7 @@ def train_gam(model: GAMAutoReg, train: TrainWindows, val: EvalWindows, cfg: Tra
     # 2. optimiser state (keras stateless API)
     optimizer = keras.optimizers.AdamW(learning_rate=cfg.learning_rate,
                                        weight_decay=cfg.weight_decay)
-    optimizer.build(model.net.trainable_variables)
+    optimizer.build(model.trainable_variables)          # all networks (one for GAMAutoReg)
     opt_vars = [v.value for v in optimizer.variables]
     tv, ntv = list(model.tv), list(model.ntv)
     ema = [jnp.array(v) for v in tv]
@@ -213,6 +223,6 @@ def train_gam(model: GAMAutoReg, train: TrainWindows, val: EvalWindows, cfg: Tra
         result.val_ridge = evaluate(model, val, stage="val", use_ridge=True)
     log({"best_epoch": result.best_epoch, f"{select_metric}_dense": result.val_dense[select_metric],
          f"{select_metric}_ridge": result.val_ridge[select_metric] if result.val_ridge else None,
-         "ridge_alpha": result.ridge["alpha"] if result.ridge else None})
+         "ridge_alpha": ridge_alphas(result.ridge)})
     result.train_time_s = time.time() - t_start
     return result
