@@ -124,6 +124,7 @@ class DystsTrainResult:
     val_dense: Optional[dict] = None        # val metrics, Dense(1) heads
     val_ridge: Optional[dict] = None        # val metrics, ridge heads
     ridge: Optional[list] = None            # per coordinate: alpha, rows
+    ridge_error: Optional[str] = None       # set if fit_ridge failed (the Dense(1) heads are used)
     train_time_s: float = 0.0
 
 
@@ -374,9 +375,14 @@ def train_dysts_gam(model: DystsGAM, train: TrainWindows, val: EvalWindows,
                               train_mse_results=[h["train_mse"] for h in history])
     result.val_dense = evaluate(model, val, stage="val", use_ridge=False)
     if cfg.fit_ridge:
-        ridge = model.fit_ridge(train, val)
-        result.ridge = [{k: r[k] for k in ("alpha", "n_train_rows", "n_val_rows")} for r in ridge]
-        result.val_ridge = evaluate(model, val, stage="val", use_ridge=True)
+        try:                                       # a failed ridge fit (e.g. out of memory) keeps
+            ridge = model.fit_ridge(train, val)    # the trained networks: Dense(1) heads used
+            result.ridge = [{k: r[k] for k in ("alpha", "n_train_rows", "n_val_rows")} for r in ridge]
+            result.val_ridge = evaluate(model, val, stage="val", use_ridge=True)
+        except Exception as e:
+            model.ridge, result.ridge, result.val_ridge = None, None, None
+            result.ridge_error = repr(e)[:2000]
+            log({"ridge_failed": result.ridge_error[:300], "using": "Dense(1) heads"})
     log({"best_epoch": result.best_epoch, f"{sel}_dense": result.val_dense.get(sel),
          f"{sel}_ridge": result.val_ridge.get(sel) if result.val_ridge else None,
          "ridge_alphas": [r["alpha"] for r in result.ridge] if result.ridge else None})

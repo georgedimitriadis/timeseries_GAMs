@@ -67,6 +67,10 @@ class DystsGAMConfig(GAMConfig):
                                       # original units instead of x[t] in z space
 
 
+RIDGE_CHUNK_BYTES = 512 * 2**20   # memory for the features of one rollout chunk in _collect
+                                  # (windows x H x D x F float32); the chunk size follows from it
+
+
 # ----------------------------------------------------------------------
 # Pure helpers (work on numpy and jax arrays)
 # ----------------------------------------------------------------------
@@ -211,6 +215,17 @@ class DystsGAM(BaseGAM):
         z, _, _, f = self.rollout(tv, ntv, buf, H, training=False, return_features=True)
         return z, f
 
+    def _chunk_windows(self, H: int) -> int:
+        """Windows per rollout chunk: features [chunk, H, D, F] float32 within
+        RIDGE_CHUNK_BYTES, at most cfg.ridge_batch."""
+        per_window = H * self.dim * self.n_features * 4
+        return int(max(1, min(self.cfg.ridge_batch, RIDGE_CHUNK_BYTES // per_window)))
+
+    def _max_windows(self, H: int) -> int:
+        """Windows per split for the ridge fit. A row (window, step) holds D x F features, so
+        ridge_max_rows counts coordinate-rows: memory per split ~ ridge_max_rows x F x 4 bytes."""
+        return max(1, self.cfg.ridge_max_rows // (H * self.dim))
+
     def _collect(self, past, future):
         """
         past [N, L, D], future [N, H, D] -> features [N*H, D, F], targets [N*H, D]
@@ -222,9 +237,10 @@ class DystsGAM(BaseGAM):
                                    corrects the step the rollout actually takes
         """
         lo, hi = self.scaler.lo, self.scaler.hi
+        chunk = self._chunk_windows(future.shape[1])
         X, Y = [], []
-        for i in range(0, past.shape[0], self.cfg.ridge_batch):
-            p, fut = past[i:i + self.cfg.ridge_batch], future[i:i + self.cfg.ridge_batch]
+        for i in range(0, past.shape[0], chunk):
+            p, fut = past[i:i + chunk], future[i:i + chunk]
             buf_np = to_z(p[:, -self.max_lag:, :], lo, hi)
             z, f = self._rollout_features(self.tv, self.ntv, jnp.asarray(buf_np, jnp.float32),
                                           fut.shape[1])
@@ -242,18 +258,22 @@ class DystsGAM(BaseGAM):
         """
         One RidgeCV per coordinate on features from the network's own rollout.
           rows   : (window, step); targets: see _collect (x[t] in z, or the increment)
-          train  : train windows (seeded subset if more than ridge_max_rows rows)
+          train  : train windows (seeded subset of _max_windows(H) windows if more)
+          val    : val windows (seeded subset of _max_windows(H) windows if more)
           split  : train rows -> -1, val rows -> fold 0 (PredefinedSplit); alpha chosen on
                    val, then refit on train + val (RidgeCV behaviour)
         """
         rng = np.random.default_rng(self.cfg.seed)
         H = train.prediction_length
-        n_keep = min(len(train), max(1, self.cfg.ridge_max_rows // H))
+        n_keep = min(len(train), self._max_windows(H))
         starts = train.starts if n_keep == len(train) else \
             np.sort(rng.choice(train.starts, n_keep, replace=False))
         p, f, _ = train.windows(starts)
         X_tr, y_tr = self._collect(p, f)
-        X_va, y_va = self._collect(val.past, val.future)
+        n_val = min(len(val), self._max_windows(val.future.shape[1]))
+        idx = np.arange(len(val)) if n_val == len(val) else \
+            np.sort(rng.choice(len(val), n_val, replace=False))
+        X_va, y_va = self._collect(val.past[idx], val.future[idx])
 
         self.ridge = [fit_ridge_cv(X_tr[:, d], y_tr[:, d], X_va[:, d], y_va[:, d],
                                    self.cfg.ridge_alphas) for d in range(self.dim)]
