@@ -30,9 +30,8 @@ run_all_pts_datasets_gams_autoreg:
 	 FIRST_CPU=18 TOTAL_CPUS=24 ./run_gams_on_probts_all_datasets.sh
 
 run_all_pts_datasets_gams_autoreg_cross:
-	 DATASETS="etth1 etth2 ettm1 ettm2 exchange_ltsf exchange" \
-	 FIRST_CPU=0 TOTAL_CPUS=35 GPUS="0 1" JOBS_PER_GPU=6
-	  \
+	 DATASETS="etth1 etth2 ettm1 ettm2 exchange_ltsf illness_ltsf exchange" \
+	 FIRST_CPU=0 TOTAL_CPUS=35 GPUS="0 1" JOBS_PER_GPU=6 \
 	 LOG_DIR=$(CURDIR)/src/exps/2026_10_probTS_all_data_gams_autoregres_cross_ar2_3lags \
 	 ./run_gams_on_probts_all_datasets.sh src/configs/gams/gams_autoreg_probts_cross.yaml
 
