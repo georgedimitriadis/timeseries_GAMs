@@ -103,6 +103,7 @@ class TrainResult:
     ridge: Optional[object] = None        # dict (GAMAutoReg) or list of dicts, one per channel (GAMAutoRegCross)
     rollbacks: list = field(default_factory=list)   # {"epoch", "retry", "reason", "restart_epoch"}
     stopped_diverged: Optional[dict] = None         # {"epoch", "reason"} if stopped after max_epoch_retries
+    ridge_error: Optional[str] = None               # set if fit_ridge failed (the Dense(1) head is used)
     train_time_s: float = 0.0
 
 
@@ -312,8 +313,13 @@ def train_gam(model: GAMAutoReg, train: TrainWindows, val: EvalWindows, cfg: Tra
                          rollbacks=rollbacks, stopped_diverged=stopped)
     result.val_dense = evaluate(model, val, stage="val", use_ridge=False)
     if cfg.fit_ridge:
-        result.ridge = model.fit_ridge(train, val)
-        result.val_ridge = evaluate(model, val, stage="val", use_ridge=True)
+        try:                                       # a failed ridge fit (e.g. out of memory) keeps
+            result.ridge = model.fit_ridge(train, val)   # the trained network: Dense(1) head used
+            result.val_ridge = evaluate(model, val, stage="val", use_ridge=True)
+        except Exception as e:
+            model.ridge, result.ridge, result.val_ridge = None, None, None
+            result.ridge_error = repr(e)[:2000]
+            log({"ridge_failed": result.ridge_error[:300], "using": "Dense(1) head"})
     log({"best_epoch": result.best_epoch, f"{select_metric}_dense": result.val_dense[select_metric],
          f"{select_metric}_ridge": result.val_ridge[select_metric] if result.val_ridge else None,
          "ridge_alpha": ridge_alphas(result.ridge)})
