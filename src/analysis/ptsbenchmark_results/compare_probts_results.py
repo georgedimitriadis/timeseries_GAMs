@@ -58,6 +58,7 @@ EXPERIMENTS = [
     ("DLinear multistep", "2026_09_probTS_alldata_dlinear_multistep_reproduction", {132: 192}),
     ("DLinear autoregressive", "2026_09_probTS_alldata_dlinear_autoregres"),
     #("GAM AR arity 1, lags = context", "2026_10_probTS_all_data_gams_autoregres_ar1_cntxlags"),
+    ("GAM AR arity 2, 3 lags, cross channels", "2026_10_probTS_all_data_gams_autoregres_cross_ar2_3lags"),
     ("GAM AR arity 2, 3 lags", "2026_10_probTS_all_data_gams_autoregres_ar2_3lags"),
 ]
 PAPER_DIR = "2026_09_probTS_alldata_dlinear_multistep_reproduction"   # holds the paper csv files
