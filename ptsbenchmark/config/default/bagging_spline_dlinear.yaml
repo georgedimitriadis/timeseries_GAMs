@@ -11,7 +11,7 @@ trainer:
   default_root_dir: ./results
 model:
   forecaster:
-    class_path: our_models.bagging_spline_dlinear.BaggingSplineDlinear
+    class_path: our_models.older_efforts.bagging_spline_dlinear.BaggingSplineDlinear
     init_args:
       kernel_size: 3
       individual: false

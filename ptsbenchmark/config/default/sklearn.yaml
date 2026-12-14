@@ -12,7 +12,7 @@ trainer:
   num_sanity_val_steps: 0
 model:
   forecaster:
-    class_path: our_models.sklearn.SklearnForecaster
+    class_path: our_models.older_efforts.sklearn.SklearnForecaster
     init_args:
       data_root_path: /home/gd25222/george/repos/timeseries_GAMs/ptsbenchmark/datasets
       use_lags: false

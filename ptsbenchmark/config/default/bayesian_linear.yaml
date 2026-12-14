@@ -11,7 +11,7 @@ trainer:
   default_root_dir: ./results
 model:
   forecaster:
-    class_path: our_models.bayesian_linear.BayesianLinearForecaster
+    class_path: our_models.older_efforts.bayesian_linear.BayesianLinearForecaster
     init_args:
       individual: false
       use_lags: true

@@ -11,7 +11,7 @@ trainer:
   default_root_dir: ./results
 model:
   forecaster:
-    class_path: our_models.vmd.VMDDecompositionForecaster
+    class_path: our_models.older_efforts.vmd.VMDDecompositionForecaster
     init_args:
       data_root_path: ./ptsbenchmark/datasets
       vmd_cache_path: ./src/vmd_data

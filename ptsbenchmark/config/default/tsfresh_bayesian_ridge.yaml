@@ -13,7 +13,7 @@ trainer:
 
 model:
   forecaster:
-    class_path: our_models.tsfresh_bayesian_ridge.TsfreshBayesianRidge
+    class_path: our_models.older_efforts.tsfresh_bayesian_ridge.TsfreshBayesianRidge
     init_args:
       n_samples: 100
       fdr_level: 0.001
