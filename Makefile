@@ -69,3 +69,6 @@ compare_one_shot_fig3_to_gams:
 compare_all_probTS_results:
 	python src/analysis/ptsbenchmark_results/compare_probts_results.py --gam_head dense --out_dir src/analysis/ptsbenchmark_results/figures_dense
 	python src/analysis/ptsbenchmark_results/compare_probts_results.py --gam_head best_val --out_dir src/analysis/ptsbenchmark_results/figures_best_val
+
+make_datasets_for_gams_vs_dlinear:
+	PYTHONPATH=.:src:ptsbenchmark python src/our_models/dlinear_vs_gams/make_datasets.py --check
