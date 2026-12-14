@@ -36,10 +36,10 @@ run_all_pts_datasets_gams_autoreg_cross:
 	 ./run_gams_on_probts_all_datasets.sh src/configs/gams/gams_autoreg_probts_cross.yaml
 
 run_nbeats_on_dysts_data_for_paper_lorenz:
-	CUDA_VISIBLE_DEVICES=0 python run_nbeats_on_dysts_data_for_paper.py --systems Lorenz --compare
+	CUDA_VISIBLE_DEVICES=0 PYTHONPATH=. python src/run_commands/run_nbeats_on_dysts_data_for_paper.py --systems Lorenz --compare
 
 run_nbeats_on_dysts_data_for_paper_all_systems:
-	CUDA_VISIBLE_DEVICES=0 python run_nbeats_on_dysts_data_for_paper.py --systems all --compare
+	CUDA_VISIBLE_DEVICES=0 PYTHONPATH=. python src/run_commands/run_nbeats_on_dysts_data_for_paper.py --systems all --compare
 
 run_nbeats_on_dysts_data_for_paper_all_systems_multiple_times:
 	CUDA_VISIBLE_DEVICES=0 ./run_nbeats_on_dysts_data_for_paper_repeat.sh 9 --systems all

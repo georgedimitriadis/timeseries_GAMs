@@ -85,7 +85,7 @@ DATA_DIR="${THIS_REPO}/dysts_data/dysts_data/data"
 TRAIN_FILE="${DATA_DIR}/train_${DATANAME}.json.gz"
 ROOT_DIR="${ROOT_DIR:-${THIS_REPO}/dysts_data/results/nbeats_autoreg}"
 JOB_LOG_DIR="${ROOT_DIR}/job_logs"
-SCRIPT="${THIS_REPO}/run_nbeats_on_dysts_autoreg_ntf.py"
+SCRIPT="${THIS_REPO}/src/run_commands/run_nbeats_on_dysts_autoreg_ntf.py"
 MERGED="${ROOT_DIR}/results_${DATANAME}_NBEATSAutoReg.json"
 EXIT_SKIPPED=3                     # run_nbeats_on_dysts_autoreg_ntf.py: no N-BEATS hyperparameters
 

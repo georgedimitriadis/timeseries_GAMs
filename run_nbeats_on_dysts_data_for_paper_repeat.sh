@@ -16,10 +16,12 @@ set -euo pipefail
 
 # ---- config ----
 PYTHON="${PYTHON:-python}"
-SCRIPT="${SCRIPT:-run_nbeats_on_dysts_data_for_paper.py}"
+SCRIPT="${SCRIPT:-src/run_commands/run_nbeats_on_dysts_data_for_paper.py}"
 DATANAME="multivariate__pts_per_period_100__periods_12"
 OUTDIR="${OUTDIR:-dysts_data/results}"
 OUTBASE="${OUTBASE:-results_${DATANAME}_mine}"
+
+export PYTHONPATH=".:${PYTHONPATH:-}"
 
 # ---- parse N ----
 if [ "$#" -lt 1 ]; then

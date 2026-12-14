@@ -22,7 +22,7 @@ Output: <root_dir>/<dataset>_GAMAutoReg_CTX<c>_PRED<p>_seed<s>/
     gam_state.pkl          model.state_dict(): config, scaler lo/hi, keras weights, ridge
 
 Run from the repo root with src/ and ptsbenchmark/ on PYTHONPATH:
-    PYTHONPATH=src:ptsbenchmark python src/run_gams_on_probts.py \
+    PYTHONPATH=src:ptsbenchmark python src/run_commands/run_gams_on_probts.py \
         --probts_config src/configs/ltsf/etth1/dlinear_autoreg.yaml \
         --dataset etth1 --context_length 96 --prediction_length 96 \
         --data_path ptsbenchmark/datasets --root_dir ptsbenchmark/log_dir_gams
@@ -56,7 +56,7 @@ from our_models.gam_autoreg.for_probts.probts_training_loop import TrainConfig, 
 
 MODEL_NAME = "GAMAutoReg"   # no underscore: extract_results.py splits folder names on "_"
 MODEL_NAME_CROSS = "GAMAutoRegCross"   # gam yaml model.cross_channel: true
-REPO_DIR = Path(__file__).resolve().parent.parent
+REPO_DIR = Path(__file__).resolve().parents[2]          # src/run_commands/ -> repo root
 
 
 def parse_args():
@@ -69,6 +69,13 @@ def parse_args():
     p.add_argument("--data_path", default=str(REPO_DIR / "ptsbenchmark/datasets"))
     p.add_argument("--root_dir", default=str(REPO_DIR / "ptsbenchmark/log_dir_gams"))
     p.add_argument("--split_val", type=lambda s: s.lower() == "true", default=None)
+    # custom long-term datasets (e.g. src/our_models/dlinear_vs_gams/make_datasets.py): CSV under
+    # --data_path, its frequency and the split ratios (ProbTS data_manager.init_args data_path,
+    # freq, train_ratio, test_ratio); also read from the ProbTS yaml
+    p.add_argument("--data_file", default=None, help="CSV path relative to --data_path (init_args.data_path)")
+    p.add_argument("--freq", default=None)
+    p.add_argument("--train_ratio", type=float, default=None)
+    p.add_argument("--test_ratio", type=float, default=None)
     p.add_argument("--seed", type=int, default=None)
     p.add_argument("--max_epochs", type=int, default=None)
     p.add_argument("--lags", type=int, nargs="+", default=None)
@@ -88,10 +95,17 @@ def build_configs(args):
     for key in ("dataset", "context_length", "prediction_length", "split_val"):
         if getattr(args, key) is not None:
             dm[key] = getattr(args, key)
+    for key, arg in (("data_path", "data_file"), ("freq", "freq"), ("train_ratio", "train_ratio"),
+                     ("test_ratio", "test_ratio")):
+        if getattr(args, arg) is not None:
+            dm[key] = getattr(args, arg)
     data_args = {"dataset": dm["dataset"], "path": args.data_path,
                  "context_length": dm.get("context_length"),
                  "prediction_length": dm.get("prediction_length"),
                  "split_val": dm.get("split_val", True), "scaler": dm.get("scaler", "standard")}
+    for key in ("data_path", "freq", "train_ratio", "test_ratio"):   # custom datasets only
+        if dm.get(key) is not None:
+            data_args[key] = dm[key]
 
     seed = args.seed if args.seed is not None else pcfg.get("seed_everything", 0)
 

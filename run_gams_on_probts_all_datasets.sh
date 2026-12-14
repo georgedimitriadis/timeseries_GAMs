@@ -72,7 +72,7 @@ DATA_DIR="${PROBTS_REPO}/datasets"
 LOG_DIR="${LOG_DIR:-${PROBTS_REPO}/log_dir_gams}"
 JOB_LOG_DIR="${LOG_DIR}/job_logs"
 CONFIG_BASE="${THIS_REPO}/src/configs"
-SCRIPT="${THIS_REPO}/src/run_gams_on_probts.py"
+SCRIPT="${THIS_REPO}/src/run_commands/run_gams_on_probts.py"
 
 export PYTHONPATH="${THIS_REPO}/src:${PROBTS_REPO}:${PYTHONPATH:-}"
 export KERAS_BACKEND=jax

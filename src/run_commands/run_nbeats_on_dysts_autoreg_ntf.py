@@ -53,7 +53,7 @@ from our_models.nbeats_autoreg.for_dysts.dysts_nbeats_model import DystsNBEATS, 
 
 MODEL_NAME = "NBEATSAutoReg"
 DATANAME = "multivariate__pts_per_period_100__periods_12"
-REPO_DIR = Path(__file__).resolve().parent
+REPO_DIR = Path(__file__).resolve().parents[2]
 DYSTS_DATA = REPO_DIR / "dysts_data/dysts_data/data"
 HP_FILE = (REPO_DIR / "dysts_data/dysts_data/benchmarks/hyperparameters"
            / f"hyperparameters_multivariate_train_{DATANAME}.json")

@@ -48,7 +48,7 @@ from our_models.gam_autoreg.for_dysts.dysts_training_loop import DystsTrainConfi
 from our_models.gam_autoreg.for_dysts.dysts_evaluation import evaluate_dysts
 
 MODEL_NAME = "GAMAutoReg"
-REPO_DIR = Path(__file__).resolve().parent.parent
+REPO_DIR = Path(__file__).resolve().parents[2]
 DYSTS_DATA = REPO_DIR / "dysts_data/dysts_data/data"
 
 

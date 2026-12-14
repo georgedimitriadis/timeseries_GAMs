@@ -1,0 +1,45 @@
+# dlinear_vs_gams experiment: DLinear, autoregressive, no teacher forcing (ProbTS run.py).
+# Same model / trainer settings as src/configs/ltsf/*/dlinear_autoreg.yaml. The dataset entries
+# are placeholders: the batch script (src/our_models/dlinear_vs_gams/run_dlinear_vs_gams.sh)
+# sets dataset, data_path and prediction_length per series and horizon. The GAM runs read the
+# same file (--probts_config) for the data and trainer settings.
+# lightning==2.3.0.dev0
+seed_everything: 0
+trainer:
+  accelerator: gpu
+  devices: 1
+  strategy: auto
+  max_epochs: 50
+  use_distributed_sampler: false
+  limit_train_batches: 100
+  log_every_n_steps: 1
+  accumulate_grad_batches: 1
+  default_root_dir: ./results
+model:
+  forecaster:
+    class_path: src.our_models.dlinear_autoreg.dlinear_autoreg.DLinearAutoReg
+    init_args:
+      individual: false
+      kernel_size: 25
+      teacher_forcing: false # false = free-running / no teacher forcing
+      use_lags: false
+      use_feat_idx_emb: false
+      use_time_feat: false
+  learning_rate: 0.005
+  quantiles_num: 20
+data:
+  data_manager:
+    class_path: probts.data.data_manager.DataManager
+    init_args:
+      dataset: dvg_placeholder                          # set per series
+      data_path: dlinear_vs_gams/dvg_placeholder.csv    # set per series (relative to path)
+      freq: W                                           # make_datasets.py: weekly dates, ProbTS lags [1]
+      train_ratio: 0.6                                  # split 0.6 / 0.2 / 0.2 for every series
+      test_ratio: 0.2
+      split_val: true
+      scaler: standard
+      context_length: 96
+      prediction_length: 96                             # set per run: 96 / 192 / 336 / 720
+  batch_size: 32
+  test_batch_size: 32
+  num_workers: 8

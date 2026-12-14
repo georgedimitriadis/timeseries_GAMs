@@ -83,7 +83,7 @@ DATA_DIR="${THIS_REPO}/dysts_data/dysts_data/data"
 TRAIN_FILE="${DATA_DIR}/train_${DATANAME}.json.gz"
 ROOT_DIR="${ROOT_DIR:-${THIS_REPO}/dysts_data/results/gams}"
 JOB_LOG_DIR="${ROOT_DIR}/job_logs"
-SCRIPT="${THIS_REPO}/src/run_gams_on_dysts.py"
+SCRIPT="${THIS_REPO}/src/run_commands/run_gams_on_dysts.py"
 MERGED="${ROOT_DIR}/results_${DATANAME}_GAMAutoReg.json"
 
 # default subset (empty = all systems); SYSTEMS="..." on the command line overrides it
