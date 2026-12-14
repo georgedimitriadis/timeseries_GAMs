@@ -12,7 +12,7 @@ trainer:
   default_root_dir: ./results
 model:
   forecaster:
-    class_path: src.our_models.dlinear_autoreg.DLinearAutoReg
+    class_path: src.our_models.dlinear_autoreg.dlinear_autoreg.DLinearAutoReg
     init_args:
       individual: false
       kernel_size: 25
