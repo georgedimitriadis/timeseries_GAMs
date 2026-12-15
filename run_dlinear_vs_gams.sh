@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # dlinear_vs_gams experiment: DLinear (autoregressive, no teacher forcing) and the GAM
 # (autoregressive, no teacher forcing; channel-independent, and cross-channel for series with
-# few channels) on every series built by make_datasets.py, for every prediction length.
+# few channels) on every series built by make_datasets.py, for prediction lengths 96 and 720.
 # One run per (model, series, prediction length), in parallel on GPU (or CPU).
 #
 #   dlinear_autoreg : ProbTS run.py, src/configs/dlinear_vs_gams/dlinear_autoreg.yaml
@@ -9,7 +9,8 @@
 #   gam_cross       : src/run_commands/run_gams_on_probts.py, gams_autoreg_cross.yaml  (series with
 #                     n_channels <= MAX_CROSS_CHANNELS)
 # All read the same data settings (dlinear_autoreg.yaml): custom CSV, freq W, split 0.6/0.2/0.2,
-# standard scaler, context 96, 50 epochs x 100 batches.
+# standard scaler, context 96. DLinear: 50 epochs x 100 batches (dlinear_autoreg.yaml);
+# GAMs: max_epochs / batches_per_epoch / epoch selection from the GAM yaml.
 #
 # Usage (from the repo root or anywhere):
 #   ./run_dlinear_vs_gams.sh
@@ -17,7 +18,7 @@
 # Environment variables (optional):
 #   MODELS="dlinear_autoreg gam gam_cross"   models to run
 #   SERIES="dvg_probts_etth1 dvg_dysts_Lorenz"   subset of series (default: all in index.csv)
-#   PRED_LENS="96 192 336 720"
+#   PRED_LENS="96 720"
 #   CTX_LEN=96
 #   MAX_CROSS_CHANNELS=10   gam_cross only for series with at most this many channels
 #   GPUS="0 1"         GPU ids (worker w -> GPUS[w mod n]); GPUS="" = CPU only
@@ -41,7 +42,7 @@ CFG_DIR="${THIS_REPO}/src/configs/dlinear_vs_gams"
 
 MODELS="${MODELS:-dlinear_autoreg gam gam_cross}"
 SERIES="${SERIES:-}"
-PRED_LENS="${PRED_LENS:-96 192 336 720}"
+PRED_LENS="${PRED_LENS:-96 720}"
 CTX_LEN="${CTX_LEN:-96}"
 MAX_CROSS_CHANNELS="${MAX_CROSS_CHANNELS:-10}"
 GPUS="${GPUS-0 1}"
@@ -61,7 +62,7 @@ SEED="${SEED:-0}"
 DATA_DIR="${DATA_DIR:-${PROBTS_REPO}/datasets}"
 SUBDIR="dlinear_vs_gams"
 INDEX="${DATA_DIR}/${SUBDIR}/index.csv"
-LOG_DIR="${LOG_DIR:-${THIS_REPO}/src/exps/dlinear_vs_gams}"
+LOG_DIR="${LOG_DIR:-${THIS_REPO}/src/exps/2026_12_dlinear_vs_gams}"
 JOB_LOG_DIR="${LOG_DIR}/job_logs"
 [ -f "${INDEX}" ] || { echo "index not found: ${INDEX} (run make_datasets.py first)"; exit 1; }
 

@@ -48,7 +48,7 @@ run_nbeats_on_dysts_data_autoreg_ntf:
 	GPUS="0 1" JOBS_PER_GPU=8 FIRST_CPU=0 TOTAL_CPUS=35 ./run_nbeats_dysts_autoreg_ntf_all_systems_gpu.sh
 
 run_gams_on_dysts_data_all_systems:
-	GPUS="0 1" JOBS_PER_GPU=0 FIRST_CPU=40 ./run_gams_on_dysts_all_systems.sh
+	GPUS="0 1" JOBS_PER_GPU=6 FIRST_CPU=0 TOTAL_CPUS=35 ./run_gams_on_dysts_all_systems.sh
 
 run_horizon_on_gams_results_all_systems:
 	CUDA_VISIBLE_DEVICES=0 ./run_dysts_gams_horizon_on_all_systems.sh
@@ -72,3 +72,6 @@ compare_all_probTS_results:
 
 make_datasets_for_gams_vs_dlinear:
 	PYTHONPATH=.:src:ptsbenchmark python src/our_models/dlinear_vs_gams/make_datasets.py --check
+
+run_dlinear_vs_gams_cpu:
+	GPUS="" FIRST_CPU=0 TOTAL_CPUS=40 CORES_PER_JOB=1 ./run_dlinear_vs_gams.sh

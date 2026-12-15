@@ -36,8 +36,16 @@ What it does
    Learning rate: constant, or cosine decay from learning_rate to lr_min over max_epochs
    (lr_schedule="cosine"); it follows the optimiser step counter, so a rollback also
    restores the learning rate. Optional global_clipnorm (keras AdamW).
-3. After every epoch: evaluate(val) with the Dense(1) head; the epoch with the
-   lowest select_metric is kept.
+3. After every epoch: evaluate(val) with the Dense(1) head. Epoch selection (as
+   for_dysts/dysts_training_loop.py, same settings; defaults = the lowest select_metric
+   of a single epoch, as before):
+     select_smoothing = k > 1: the score of epoch c is the select_stat (mean, median or max)
+     of select_metric over the k epochs centred on c (c - (k-1)//2 .. c + k//2), known k//2
+     epochs later; the EMA weights of the last (k-1)//2 + 1 epochs are kept for this. If no
+     full window is available, the epoch with the lowest raw select_metric is used.
+     select_last_epochs = N > 0: only epochs among the last N epochs of training can be
+     picked (sliding-window minimum during training); if none of them has a score, the best
+     epoch over all epochs is used.
 4. Puts the best weights in the model and fits the RidgeCV head on rollout
    features (model.fit_ridge); reports val metrics with both heads.
 """
@@ -88,6 +96,10 @@ class TrainConfig:
     rollback_keep_epochs: int = 10                    # end-of-epoch states kept for going back (+ initial)
     rollback_grad_norm: Optional[float] = None        # bad if a batch grad norm exceeds it (None = off)
     rollback_frac_clipped: Optional[float] = None     # bad if the epoch mean frac_clipped exceeds it (None = off)
+    # epoch selection (names and meaning as DystsTrainConfig); defaults = lowest single-epoch score
+    select_smoothing: int = 1               # window of epochs centred on each epoch (1 = raw score)
+    select_stat: str = "mean"               # "mean" | "median" | "max" over that window
+    select_last_epochs: int = -1            # pick only among the last N epochs of training (-1 = all)
     seed: int = 0
     verbose: bool = True
 
@@ -261,7 +273,17 @@ def train_gam(model: GAMAutoReg, train: TrainWindows, val: EvalWindows, cfg: Tra
             return tv, ntv, opt_vars, ema, st, "non-finite weights"
         return tv, ntv, opt_vars, ema, st, None
 
-    best = {"score": np.inf, "epoch": -1, "tv": ema, "ntv": ntv}
+    best = {"score": np.inf, "epoch": -1, "tv": ema, "ntv": ntv}       # selection (smoothed)
+    best_raw = dict(best)                                               # fallback: raw val score
+    k_sm = max(int(cfg.select_smoothing), 1)
+    stat_fn = {"mean": np.mean, "median": np.median, "max": np.max}.get(cfg.select_stat)
+    if stat_fn is None:
+        raise ValueError(f"select_stat {cfg.select_stat!r}: use 'mean', 'median' or 'max'")
+    half = (k_sm - 1) // 2                                              # centre = half epochs back
+    recent_ema = {}                                    # epoch -> (EMA weights, ntv), last half+1 epochs
+    n_last = int(cfg.select_last_epochs)
+    cand = []      # select_last_epochs > 0: (score, centre, scored_at, tv, ntv), scores increasing
+    finite = lambda x: x is not None and np.isfinite(x)
     history, rollbacks, stopped = [], [], None
     snapshots = {-1: (tv, opt_vars, ema)}      # end-of-epoch states (tv, opt_vars, ema); -1 = initial
     n_bad = {}                                 # epoch -> number of bad runs
@@ -285,6 +307,8 @@ def train_gam(model: GAMAutoReg, train: TrainWindows, val: EvalWindows, cfg: Tra
                 break
             history = [h for h in history if h["epoch"] <= back]
             snapshots = {k: v for k, v in snapshots.items() if k <= back}
+            recent_ema = {k: v for k, v in recent_ema.items() if k <= back}
+            cand = [c for c in cand if c[2] <= back]          # scores computed from undone epochs
             epoch = back + 1
             continue
         tv, opt_vars, ema = tv_e, opt_e, ema_e
@@ -298,13 +322,47 @@ def train_gam(model: GAMAutoReg, train: TrainWindows, val: EvalWindows, cfg: Tra
         score = val_m[select_metric]
         rec = {"epoch": epoch, **st, "retries": n_bad.get(epoch, 0), "lr": current_lr(opt_vars),
                **{k: val_m[k] for k in log_metrics if k != select_metric},
-               select_metric: score, "epoch_time_s": round(time.time() - t0, 2)}
+               select_metric: score, f"{select_metric}_smoothed": None,
+               "epoch_time_s": round(time.time() - t0, 2)}
         history.append(rec)
+        if finite(score) and score < best_raw["score"]:
+            best_raw = {"score": float(score), "epoch": epoch,
+                        "tv": [jnp.array(e) for e in ema], "ntv": ntv}
+
+        # smoothed selection: select_stat over the k_sm epochs centred on epoch c = epoch - half
+        recent_ema[epoch] = ([jnp.array(e) for e in ema], ntv)
+        recent_ema = {k: v for k, v in recent_ema.items() if k >= epoch - half}
+        if len(history) >= k_sm:
+            window = [h[select_metric] for h in history[-k_sm:]]
+            centre = history[-1 - half]
+            if all(finite(w) for w in window) and centre["epoch"] in recent_ema:
+                sm = float(stat_fn(window))
+                centre[f"{select_metric}_smoothed"] = sm
+                rec["smoothed_centre"] = centre["epoch"]
+                rec["smoothed_score"] = sm
+                w_tv, w_ntv = recent_ema[centre["epoch"]]
+                if sm < best["score"]:
+                    best = {"score": sm, "epoch": centre["epoch"], "tv": w_tv, "ntv": w_ntv}
+                if n_last > 0:                                # sliding-window minimum
+                    while cand and cand[-1][0] >= sm:
+                        cand.pop()
+                    cand.append((sm, centre["epoch"], epoch, w_tv, w_ntv))
+        if n_last > 0:
+            cand = [c for c in cand if c[1] > epoch - n_last]
         log(rec)
         epoch += 1
-        if score is not None and np.isfinite(score) and score < best["score"]:
-            best = {"score": float(score), "epoch": epoch - 1,
-                    "tv": [jnp.array(e) for e in ema], "ntv": ntv}
+
+    if n_last > 0 and history:                # best among the last n_last epochs of training
+        last = history[-1]["epoch"]
+        cand = [c for c in cand if c[1] > last - n_last]
+        if cand:
+            sm, c_ep, _, w_tv, w_ntv = cand[0]
+            best = {"score": sm, "epoch": c_ep, "tv": w_tv, "ntv": w_ntv}
+        else:
+            log({"select_last_epochs": n_last, "note": "no scored epoch in that range; "
+                 "using the best epoch over all epochs", "best_epoch": best["epoch"]})
+    if best["epoch"] < 0:                     # fewer than select_smoothing finite epochs
+        best = best_raw
 
     # 4. best weights -> model; ridge head on rollout features
     model.set_params(best["tv"], best["ntv"])

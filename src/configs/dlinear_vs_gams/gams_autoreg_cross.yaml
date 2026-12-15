@@ -2,8 +2,8 @@
 # probts_gam_model_cross.py), for src/run_gams_on_probts.py. One GAM per channel, inputs = all
 # channels at the lags, so arity 2 pairs include cross-channel products. Run on series with
 # at most MAX_CROSS_CHANNELS channels (cross_channel: true in the series json).
-# Data / trainer settings (epochs, batches per epoch, batch sizes, scaler, split) come from
-# src/configs/dlinear_vs_gams/dlinear_autoreg.yaml (--probts_config), as for DLinear.
+# Data settings (batch sizes, scaler, split) come from src/configs/dlinear_vs_gams/
+# dlinear_autoreg.yaml (--probts_config), as for DLinear; epochs and batches per epoch from here.
 
 model:                         # -> basis_gam_model.GAMConfig
   cross_channel: true
@@ -20,10 +20,12 @@ model:                         # -> basis_gam_model.GAMConfig
   feedback_clip: 2.0           # clip each fed-back prediction to [-2, 2] (z space)
 
 training:                      # -> for_probts.probts_training_loop.TrainConfig
-                               # same settings for both GAMs (as gams_autoreg_probts_cross.yaml)
-  learning_rate: 0.0005
+                               # same settings for both GAMs
+  max_epochs: 5000             # overrides the ProbTS trainer max_epochs (50, used by DLinear)
+  batches_per_epoch: 100       # batches per epoch (= ProbTS limit_train_batches)
+  learning_rate: 0.001         # initial value of the cosine schedule
   lr_schedule: cosine
-  lr_min: 0.00005
+  lr_min: 0.0005               # final learning rate (after max_epochs)
   weight_decay: 0.004
   ema_momentum: 0.99
   fit_ridge: true
@@ -32,3 +34,6 @@ training:                      # -> for_probts.probts_training_loop.TrainConfig
   rollback_keep_epochs: 10
   rollback_grad_norm: 10000000
   rollback_frac_clipped: 0.1
+  select_smoothing: 11         # epoch selection as gams_autoreg_dysts.yaml: score of an epoch = the
+  select_stat: max             # worst (max) val ND of the 11 epochs centred on it
+  select_last_epochs: 1000     # pick only among the last 1000 epochs of training
